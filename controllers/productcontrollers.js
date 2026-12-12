@@ -1,65 +1,55 @@
 const product=require('../models/productmodels')
 
+//admins can touch any product, sellers only their own
+const ownershipfilter=(req,id)=>{
+  const filter={_id:id}
+  if(req.user.role!=='admin') filter.sellerId=req.user.sub
+  return filter
+}
+
+//NOTE: express 5 forwards rejected promises to the global error handler,
+//so controllers don't need try/catch just to return a 500.
+
 //create operations
-let createproduct=async(req,res)=>{
-    try{
-        await product.create(req.body)
-        res.status(200).json({msg:"product saved"})
-    }catch(error){
-            res.json({msg:error.message})
-        }
-    }
+let createproducts=async (req,res)=>{
+  const created=await product.create({...req.body,sellerId:req.user.sub})
+  res.status(201).json({msg:"product saved",product:created})
+}
 
-let bulkproducts=async(req,res)=>{
-    try{
-        await product.insertMany(req.body)
-        res.status(201).json({msg:"product saved"})
-    }catch(error){
-            res.json({mesg:error.message})
-        }
-    }
+let bulkproducts=async (req,res)=>{
+  const docs=req.body.map((item)=>({...item,sellerId:req.user.sub}))
+  const created=await product.insertMany(docs)
+  res.status(201).json({msg:"products saved",count:created.length})
+}
 
-//read
-let fetchallproduct=async(req,res)=>{
-    try{
-        let productslimit=req.query.maxlimit
-        let fetchedproduct=await product.find().limit(productslimit);
-        res.status(200).json(fetchedproduct)
-    }catch(error){
-            res.json({mesg:error.message})
-        }
-    }
+//read operation
+let fetchallproducts=async (req,res)=>{
+  const fetchedproducts=await product.find().limit(req.query.maxlimit)
+  res.status(200).json(fetchedproducts)
+}
 
-let fetchproduct=async(req,res)=>{
-    try{
-        let productid=req.query.pid
-        let productbyid=await product.findOne({_id:productid})
-        res.json(productbyid)
-    }catch(error){
-            res.json({mesg:error.message})
-        }
-    }
+let fetchproduct=async (req,res)=>{
+  const found=await product.findById(req.query.pid)
+  if(!found) return res.status(404).json({msg:"product not found"})
+  res.status(200).json(found)
+}
 
-//delete
-let deleteproduct=async(req,res)=>{
-    try{
-        let proid=req.params.id
-        await product.findByIdAndDelete(proid)
-        res.json({msg:"Product is deleted successfully"})
-    }catch(error){
-            res.json({mesg:error.message})
-        }
-    }
+//update operation
+let upadteproduct=async (req,res)=>{
+  const updated=await product.findOneAndUpdate(
+    ownershipfilter(req,req.params.id),
+    req.body,
+    {returnDocument:'after',runValidators:true}
+  )
+  if(!updated) return res.status(404).json({msg:"product not found"})
+  res.status(200).json({msg:"product updated successfully",product:updated})
+}
 
-//update    
-let updateproduct=async(req,res)=>{
-    try{
-        let prodid=req.params.id
-        await product.findByIdAndUpdate(prodid,req.body)
-        res.json({msg:"product updated"})
-    }catch(error){
-            res.json({mesg:error.message})
-        }
-    }
+//delete operations
+let deleteproduct=async (req,res)=>{
+  const deleted=await product.findOneAndDelete(ownershipfilter(req,req.params.id))
+  if(!deleted) return res.status(404).json({msg:"product not found"})
+  res.status(200).json({msg:"product deleted successfully"})
+}
 
-module.exports={createproduct,bulkproducts,fetchallproduct,fetchproduct,updateproduct,deleteproduct}
+module.exports={createproducts,bulkproducts,fetchallproducts,fetchproduct,upadteproduct,deleteproduct}
